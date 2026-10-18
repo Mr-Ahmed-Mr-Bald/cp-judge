@@ -75,7 +75,7 @@ def recover_stale_submissions():
 
     for sub in stale:
       sub.status = SubmissionStatus.PENDING
-      db.execute(
+      db.execute( # needed?
         text("SELECT pg_notify(:channel, :payload)"),
         {"channel": LISTEN_CHANNEL, "payload": str(sub.id)}
       )

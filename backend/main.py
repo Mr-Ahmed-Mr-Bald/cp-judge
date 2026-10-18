@@ -15,12 +15,12 @@ load_dotenv()
 
 from database import User, UserRole, Problem, get_db, SessionLocal, Submission, SubmissionStatus
 from schemas import (
-    RegisterRequest, LoginRequest, ChangeHandleRequest, ChangePasswordRequest,
-    UserOut, TokenResponse, ProblemListItem, ProblemDetail, SubmissionRequest,
-    SubmissionListItem, SubmissionOut
+  RegisterRequest, LoginRequest, ChangeHandleRequest, ChangePasswordRequest,
+  UserOut, TokenResponse, ProblemListItem, ProblemDetail, SubmissionRequest,
+  SubmissionListItem, SubmissionOut
 )
 from security import (
-    hash_password, verify_password, create_access_token, decode_access_token,
+  hash_password, verify_password, create_access_token, decode_access_token,
 )
 from paths import problems_dir, REPO_ROOT
 from settings import LISTEN_CHANNEL
@@ -69,7 +69,6 @@ async def lifespan(app: FastAPI):
   yield
 
 app = FastAPI(description="Competitive Programming Judge API", lifespan=lifespan)
-
 
 # Authentication dependency
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
@@ -120,17 +119,12 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return user
-  except IntegrityError as e:
+  except IntegrityError:
     db.rollback()
-
-    err = str(e.orig).lower()
-    if "email" in err:
-      detail = "Email already registered"
-    elif "handle" in err:
-      detail = "Handle already taken"
-    else:
-      detail="Duplicate value"
-    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+    raise HTTPException(
+      status_code=status.HTTP_409_CONFLICT,
+      detail="Email or handle already in use"
+    )
 
 @app.post("/api/login", response_model=TokenResponse)
 def login(req: LoginRequest, db: Session = Depends(get_db)):
@@ -234,7 +228,6 @@ def get_problem(slug: str, db: Session = Depends(get_db)):
 
 MAX_PENDING_PER_USER = 5
 MAX_PENDING_GLOBAL = 100
-
 @app.post("/api/problems/{slug}/submissions",
   response_model=SubmissionOut,
   status_code=status.HTTP_201_CREATED)
