@@ -14,7 +14,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from database import Submission, SubmissionStatus
+from enums import SubmissionStatus
+from database import Submission
 from main import app
 
 ADMIN_EMAIL = os.environ["ADMIN_EMAIL"]

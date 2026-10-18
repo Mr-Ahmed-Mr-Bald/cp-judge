@@ -1,7 +1,6 @@
 import os
 import sys
 from typing import Optional
-from enum import Enum as PyEnum, auto
 from datetime import datetime
 from dotenv import load_dotenv
 from sqlalchemy import String, DateTime, ForeignKey, func, Enum as SaEnum, create_engine, Index
@@ -20,16 +19,13 @@ sys.path.insert(0, str(REPO_ROOT))
 # E402: import after the sys.path bootstrap above, which is what makes
 # `engine` importable at all.
 from engine.protocol import Verdict  # noqa: E402
+from enums import UserRole, SubmissionStatus
 
 load_dotenv()
 DATABASE_URL = os.getenv(key="DATABASE_URL", default="postgresql://postgres:postgres@localhost:5432/cp_judge_db")
 
 engine = create_engine(url=DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
-
-class UserRole(PyEnum):
-  USER = auto()
-  ADMIN = auto()
 
 class Base(DeclarativeBase):
   pass
@@ -88,12 +84,6 @@ def get_db():
     yield db
   finally:
     db.close()
-
-class SubmissionStatus(str, PyEnum):
-  PENDING = "PENDING"
-  COMPILING = "COMPILING"
-  RUNNING = "RUNNING"
-  DONE = "DONE"
 
 SubmissionVerdict = Verdict
 

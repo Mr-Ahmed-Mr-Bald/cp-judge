@@ -21,9 +21,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from paths import REPO_ROOT, from_repo, problems_dir
+from enums import SubmissionStatus
 from database import (
   Submission,
-  SubmissionStatus,
   SubmissionVerdict,
   SessionLocal
 )

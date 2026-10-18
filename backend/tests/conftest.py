@@ -25,13 +25,12 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from enums import UserRole, SubmissionStatus
 from database import (
     Base,
     User,
-    UserRole,
     Problem,
     Submission,
-    SubmissionStatus,
     get_db,
 )
 from main import app

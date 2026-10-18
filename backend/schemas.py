@@ -1,7 +1,7 @@
 import re
 from enum import Enum
 from datetime import datetime
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Optional
 
 from pydantic import (
     AfterValidator,
@@ -9,7 +9,10 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     field_validator,
+    field_serializer
 )
+
+from enums import UserRole
 
 class ProblemListItem(BaseModel):
   model_config = ConfigDict(from_attributes=True)
@@ -80,15 +83,12 @@ class UserOut(BaseModel):
   id: int
   email: str
   handle: str
-  role: Literal["USER", "ADMIN"]
+  role: UserRole
   created_at: datetime
 
-  @field_validator("role", mode="before")
-  @classmethod
-  def serialize_role(cls, v):
-    if isinstance(v, Enum):
-      return v.name
-    return v
+  @field_serializer("role")
+  def serialize_role(self, role: UserRole) -> str:
+    return role.name
 
 class TokenResponse(BaseModel):
   access_token: str

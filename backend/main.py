@@ -13,7 +13,8 @@ import jwt
 
 load_dotenv()
 
-from database import User, UserRole, Problem, get_db, SessionLocal, Submission, SubmissionStatus
+from enums import UserRole, SubmissionStatus
+from database import User, Problem, get_db, SessionLocal, Submission
 from schemas import (
   RegisterRequest, LoginRequest, ChangeHandleRequest, ChangePasswordRequest,
   UserOut, TokenResponse, ProblemListItem, ProblemDetail, SubmissionRequest,

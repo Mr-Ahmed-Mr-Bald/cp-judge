@@ -5,6 +5,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
 import jwt
 
+from enums import UserRole
+
 logger = logging.getLogger(__name__)
 
 _SECRET_KEY = os.getenv("SECRET_KEY")
@@ -14,7 +16,7 @@ _ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
 if not _SECRET_KEY:
   raise RuntimeError("SECRET_KEY environment variable is not set")
 
-_VALID_ROLES = frozenset({"USER", "ADMIN"})
+_VALID_ROLES = frozenset(role.name for role in UserRole)
 
 _ph = PasswordHasher()
 
