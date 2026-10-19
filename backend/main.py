@@ -130,19 +130,14 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
 @app.post("/api/login", response_model=TokenResponse)
 def login(req: LoginRequest, db: Session = Depends(get_db)):
 
-  invalid = HTTPException(
-    status_code=status.HTTP_401_UNAUTHORIZED,
-    detail="Invalid email or password"
-  )
-
   user = db.scalar(select(User).where(User.email == req.email.lower()))
 
-  if user is None:
-    raise invalid
-
-  if not verify_password(user.password_hash, req.password):
-    raise invalid
-
+  if user is None or not verify_password(user.password_hash, req.password):
+    raise HTTPException(
+      status_code=status.HTTP_401_UNAUTHORIZED,
+      detail="Invalid email or password"
+    )
+  
   token = create_access_token(user_id=user.id, role=user.role.name)
   return TokenResponse(access_token=token)
 
