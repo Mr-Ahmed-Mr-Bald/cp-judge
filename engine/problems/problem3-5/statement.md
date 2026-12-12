@@ -22,15 +22,6 @@ The only line of each test case contains a single integer $n$  $(1 \leq n \leq 1
 For each test case, output a single integer, the number of pairs satisfying the given inequality.
 
 
-## Note
-
-In the second test case, it can be shown that only the pairs $(2, 3)$ and $(3, 2)$ satisfy the inequality.
-
-$\tau(2) = 2$, $\tau(3) = 2$, $\tau(\gcd(2,3))= \tau(1) = 1$, and $\tau(lcm(2,3)) = \tau(6) = 4$
-
-Obviously, $2 + 2 < 1 + 4$ is true.
-
-
 ## Example 1
 
 **Input**
@@ -49,3 +40,11 @@ Obviously, $2 + 2 < 1 + 4$ is true.
 2
 4
 ```
+
+## Note
+
+In the second test case, it can be shown that only the pairs $(2, 3)$ and $(3, 2)$ satisfy the inequality.
+
+$\tau(2) = 2$, $\tau(3) = 2$, $\tau(\gcd(2,3))= \tau(1) = 1$, and $\tau(lcm(2,3)) = \tau(6) = 4$
+
+Obviously, $2 + 2 < 1 + 4$ is true.

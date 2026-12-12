@@ -37,19 +37,6 @@ For each test case, output the answer for each of the $q$ queries on a single li
 You can output the answer in any case (upper or lower). For example, the strings `JA`, `Ja`, `jA`, and `ja` will be recognized as positive responses.
 
 
-## Note
-
-In the second test case, the tree looks as follows:
-
-
-
-
-
-You can see that the maximum number of tokens that can be collected is $X = 5$. Among the vertices given in the queries, you can only start at vertices $6$ or $10$, and still collect $X$ tokens.
-
-- Special nodes are in blue
-
-
 ## Example 1
 
 **Input**
@@ -93,3 +80,7 @@ NEIN
 JA
 NEIN
 ```
+
+## Note
+
+In the second test case, the maximum number of tokens that can be collected is $X = 5$. Among the vertices given in the queries, you can only start at vertices $6$ or $10$, and still collect $X$ tokens.

@@ -22,11 +22,6 @@ It is guaranteed that the the sum of $n$ over all test cases does not exceed $2 
 For each test case, output a single integer -- the sum of the **MEX** over all subarrays of the permutation.
 
 
-## Note
-
-In the first test case, the **MEX** of $[0]$ and $[2, 0]$ is 1, the **MEX** of the entire permutation is 3, and the **MEX** of all other subarrays is 0. Thus the sum of **MEX** over all subarrays is $1 + 1 + 3 = 5$.
-
-
 ## Example 1
 
 **Input**
@@ -45,3 +40,7 @@ In the first test case, the **MEX** of $[0]$ and $[2, 0]$ is 1, the **MEX** of t
 5
 9
 ```
+
+## Note
+
+In the first test case, the **MEX** of $[0]$ and $[2, 0]$ is 1, the **MEX** of the entire permutation is 3, and the **MEX** of all other subarrays is 0. Thus the sum of **MEX** over all subarrays is $1 + 1 + 3 = 5$.

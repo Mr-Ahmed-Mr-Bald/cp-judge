@@ -515,6 +515,22 @@ table.data tbody tr:hover {
   overflow-y: hidden;
 }
 
+.statement .footnotes {
+  margin-top: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.statement .footnotes hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+
+.statement [role='doc-noteref'],
+.statement [role='doc-backlink'] {
+  padding: 0 0.15em;
+}
+
 /* ── Skeleton loading ──────────────────────────────────────────────────────── */
 
 .skeleton {

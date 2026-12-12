@@ -48,15 +48,6 @@ You can output each letter in any case (upper or lower). For example, `YeS`, `ye
 
 
 
-## Note
-
-In the first test case, the string `abacaba` is valid.
-
-In the second test case, the string `xxyxy` is valid.
-
-In the third test case, it can be proven that no string can construct the given sequence.
-
-
 ## Example 1
 
 **Input**
@@ -78,3 +69,11 @@ YES
 YES
 NO
 ```
+
+## Note
+
+In the first test case, the string `abacaba` is valid.
+
+In the second test case, the string `xxyxy` is valid.
+
+In the third test case, it can be proven that no string can construct the given sequence.

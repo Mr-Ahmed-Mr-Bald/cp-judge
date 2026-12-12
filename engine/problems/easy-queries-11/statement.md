@@ -18,22 +18,11 @@ Each of the following $q$ lines contains six integers $r_1, c_1, r_2, c_2, l$, a
 
 It is guaranteed that the sum of $n$ and the sum of $q$ over all test cases do not exceed $1 \times 10^5$.
 
-
 ## Output
 
 For each query across all test cases, output `YES` if a path exists between the two cells using only active cells, and `NO` otherwise.
 
 You can output each letter in any case (upper or lower). For example, `YeS`, `yeS`, `yes`, and `YES` will all be accepted as positive answers.
-
-## Note
-
-In the given test case, we have three queries:
-
-\begin{itemize}
-    \item In the first query, we are given $(r_1, c_1) = (1, 1), (r_1, c_2) = (1, 3)$ and $(l, r) = (1, 10)$. Obviously, this range makes all cells active, and so there is a path between any two cells. Thus, the answer is `YES`.
-    \item In the third test case, we are given $(r_1, c_1) = (1, 2), (r_1, c_2) = (2, 3)$ and $(l, r) = (2, 5)$. Therefore, a valid path is $$(1, 2) \rightarrow (1, 3) \rightarrow (2, 3).$$
-\end{itemize}
-
 
 ## Example 1
 
@@ -56,3 +45,11 @@ YES
 NO
 YES
 ```
+
+## Note
+
+In the given test case, we have three queries:
+
+- In the first query, we are given $(r_1, c_1) = (1, 1), (r_1, c_2) = (1, 3)$ and $(l, r) = (1, 10)$. Obviously, this range makes all cells active, and so there is a path between any two cells. Thus, the answer is `YES`.
+
+- In the third test case, we are given $(r_1, c_1) = (1, 2), (r_1, c_2) = (2, 3)$ and $(l, r) = (2, 5)$. Therefore, a valid path is $$(1, 2) \rightarrow (1, 3) \rightarrow (2, 3).$$

@@ -37,6 +37,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from utils import fail
@@ -116,28 +117,78 @@ def strip_environment(text: str, command: str) -> tuple[str, list[str]]:
     return text, bodies
 
 
+def convert_latex_lists(text: str) -> str:
+    """Convert innermost LaTeX lists first, retaining item paragraphs and math."""
+    pattern = re.compile(
+        r"\\begin\{(itemize|enumerate)\}"
+        r"((?:(?!\\begin\{(?:itemize|enumerate)\})[\s\S])*?)"
+        r"\\end\{\1\}"
+    )
+
+    def replace(match: re.Match[str]) -> str:
+        marker = "1. " if match[1] == "enumerate" else "- "
+        items = re.split(r"(?<!\\)\\item\b[ \t]*", match[2])
+        # Keep incomplete or unsupported environments visible for diagnosis.
+        if len(items) < 2:
+            return match[0]
+        rendered = []
+        for item in items[1:]:
+            lines = item.strip().splitlines()
+            if not lines:
+                continue
+            body = marker + lines[0].lstrip()
+            if len(lines) > 1:
+                continuation = textwrap.dedent("\n".join(lines[1:]))
+                body += "\n" + textwrap.indent(continuation, " " * len(marker))
+            rendered.append(body)
+        return "\n\n" + "\n\n".join(rendered) + "\n\n"
+
+    while True:
+        converted = pattern.sub(replace, text)
+        if converted == text:
+            return text
+        text = converted
+
+
 def tex_to_markdown(text: str) -> tuple[str, list[str]]:
     """Best-effort conversion of a Polygon statement section to Markdown.
 
     Math is left alone: the frontend renders ``$...$`` with KaTeX, and KaTeX
     understands the LaTeX macros the statements actually use.
     """
+    # \rule{20em}{0.4pt} is the horizontal line statements use as a separator;
+    # it is usually wrapped in math delimiters, so take those with it.
+    text = re.sub(r"\$\s*\\rule\{[^}]*\}\{[^}]*\}\s*\$", "\n\n---\n\n", text)
+    text = re.sub(r"\\rule\{[^}]*\}\{[^}]*\}", "\n\n---\n\n", text)
+
+    for name, replacement in FOOTNOTE_COMMANDS.items():
+        text = re.sub(r"\$?\^\{" + name + r"\}\$?", replacement, text)
+        text = text.replace("$^\\" + name + "$", replacement)
+
+    # Prose replacements must never change TeX commands inside formulas.
+    # In particular, \textbf and \texttt are valid KaTeX, not Markdown.
+    math: list[str] = []
+
+    def stash_math(match: re.Match[str]) -> str:
+        math.append(match.group())
+        return f"\x00MATH{len(math) - 1}\x00"
+
+    def restore_math(value: str) -> str:
+        return re.sub(r"\x00MATH(\d+)\x00", lambda match: math[int(match[1])], value)
+
+    text = re.sub(r"(?<!\\)\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\n\\])*?\$", stash_math, text)
+
     footnotes: list[str] = []
 
     # Size wrappers carry the little footnotes ("a tree is a connected graph
     # ..."); pull them out so they become a note at the end of the section.
     for command in ("scriptsize", "footnotesize", "small", "normalsize", "large", "Large"):
         text, bodies = strip_environment(text, command)
-        footnotes.extend(tex_to_markdown(body)[0] for body in bodies)
+        footnotes.extend(tex_to_markdown(restore_math(body))[0] for body in bodies)
 
     for command in DROP_COMMANDS:
         text, _ = strip_environment(text, command)
         text = text.replace("\\" + command, "")
-
-    # \rule{20em}{0.4pt} is the horizontal line statements use as a separator;
-    # it is usually wrapped in math delimiters, so take those with it.
-    text = re.sub(r"\$\s*\\rule\{[^}]*\}\{[^}]*\}\s*\$", "\n\n---\n\n", text)
-    text = re.sub(r"\\rule\{[^}]*\}\{[^}]*\}", "\n\n---\n\n", text)
 
     for name, replacement in INLINE_COMMANDS.items():
         while (found := find_command_body(text, name)) is not None:
@@ -158,9 +209,7 @@ def tex_to_markdown(text: str) -> tuple[str, list[str]]:
     text = re.sub(r"\\includegraphics(?:\[[^\]]*\])?\{[^}]*\}", "", text)
     text = re.sub(r"\\begin\{center\}.*?\\end\{center\}", "", text, flags=re.S)
 
-    for name, replacement in FOOTNOTE_COMMANDS.items():
-        text = re.sub(r"\$?\^\{" + name + r"\}\$?", replacement, text)
-        text = text.replace("$^\\" + name + "$", replacement)
+    text = convert_latex_lists(text)
 
     text = re.sub(r"\\label\{[^}]*\}", "", text)
     text = text.replace("\\\\", "\n")
@@ -172,7 +221,7 @@ def tex_to_markdown(text: str) -> tuple[str, list[str]]:
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
 
-    return text.strip(), footnotes
+    return restore_math(text).strip(), footnotes
 
 
 def section(title: str, body: str, footnotes: list[str]) -> str:
@@ -362,7 +411,6 @@ def build_statement(package: Path, properties: dict | None, metadata: dict) -> s
     chunks.append(section("Input", input_text, input_notes))
     chunks.append(section("Output", output_text, output_notes))
     chunks.append(section("Hints", tutorial, tutorial_notes))
-    chunks.append(section("Note", notes, notes_notes))
 
     for index, sample in enumerate(properties.get("sampleTests", []) or [], start=1):
         sample_input = (sample.get("input") or "").replace("\r\n", "\n").strip()
@@ -377,6 +425,7 @@ def build_statement(package: Path, properties: dict | None, metadata: dict) -> s
             chunks.append("**Output**\n")
             chunks.append(f"```\n{sample_output}\n```\n")
 
+    chunks.append(section("Note", notes, notes_notes))
     return "\n".join(chunk for chunk in chunks if chunk).strip() + "\n"
 
 

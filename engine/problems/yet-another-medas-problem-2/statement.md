@@ -24,14 +24,6 @@ The second line contains $n$ integers $a_1, a_2, \dots, a_n$ satisfying $1 \leq 
 Print `YES` if such a subsequence exists, otherwise print `NO`.
 
 
-## Note
-
-In the first testcase, you can take the the first or the last element $1 + 2 \equiv 0 \pmod{3}$.
-You can also take the second and the last element $4 + 2 \equiv 0 \pmod{3}$
-
-In the second testcase, you can easily take every element in the array.
-
-
 ## Example 1
 
 **Input**
@@ -61,3 +53,10 @@ YES
 ```
 YES
 ```
+
+## Note
+
+In the first testcase, you can take the the first or the last element $1 + 2 \equiv 0 \pmod{3}$.
+You can also take the second and the last element $4 + 2 \equiv 0 \pmod{3}$
+
+In the second testcase, you can easily take every element in the array.

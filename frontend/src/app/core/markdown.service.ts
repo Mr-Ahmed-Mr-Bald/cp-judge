@@ -1,40 +1,60 @@
 import { Injectable } from '@angular/core';
 import katex from 'katex';
-import { Marked, Renderer, type Tokens } from 'marked';
+import { Marked, Renderer } from 'marked';
 
 /**
  * Statements are Markdown with LaTeX between $...$ (inline) and $$...$$
- * (display), per spec Section 5.2. marked renders the Markdown, these two
- * extensions render the math with KaTeX.
+ * (display), per spec Section 5.2. marked renders Markdown and footnotes;
+ * math extensions pass complete formulas to KaTeX before Markdown parsing.
  */
 
-/** $...$ on a single line. A trailing digit is excluded so "$5 and $6" stays text. */
-const INLINE_MATH = /^\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/;
+/** Allow padding inside delimiters; exclude currency such as "$5 and $6". */
+const INLINE_MATH = /^\$(?!\$)((?:\\.|[^$\\\n])+?)\$(?![\d$])/;
 
 /** $$...$$ on its own lines, or inline when a statement uses a one-liner. */
-const BLOCK_MATH = /^\$\$([\s\S]+?)\$\$(?:\n+|$)/;
-
-const PLACEHOLDER = (index: number) => `%%CJCODE${index}%%`;
+const BLOCK_MATH = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n+|$)/;
 
 @Injectable({ providedIn: 'root' })
 export class MarkdownService {
   private readonly marked: Marked;
+  private footnotes: string[] = [];
+  private renderId = 0;
 
   constructor() {
     const renderer = new Renderer();
 
-    renderer.code = ({ text, lang }: Tokens.Code) => {
-      const language = lang ? ` class="language-${escapeHtml(lang)}"` : '';
-      return `<pre><code${language}>${escapeHtml(text)}</code></pre>\n`;
+    // Let marked handle code itself. Escaping the entire source before lexing
+    // also escapes comparisons in math and hides code-looking text inside it.
+    renderer.html = ({ text }) => escapeHtml(text);
+    renderer.heading = function ({ depth, text, tokens }) {
+      const id = /^notes?$/i.test(text.trim()) ? ' id="notes"' : '';
+      return `<h${depth}${id}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
     };
-
-    renderer.codespan = ({ text }: Tokens.Codespan) => `<code>${escapeHtml(text)}</code>`;
+    const defaultLink = renderer.link;
+    renderer.link = function (token) {
+      return safeUrl(token.href) ? defaultLink.call(this, token) : this.parser.parseInline(token.tokens);
+    };
+    const defaultImage = renderer.image;
+    renderer.image = function (token) {
+      return safeUrl(token.href) ? defaultImage.call(this, token) : escapeHtml(token.text);
+    };
 
     this.marked = new Marked({
       gfm: true,
       breaks: false,
       renderer,
       extensions: [
+        {
+          name: 'inlineDisplayMath',
+          level: 'inline',
+          start: (src: string) => src.indexOf('$$'),
+          tokenizer: (src: string) => {
+            const match = /^\$\$([\s\S]+?)\$\$/.exec(src);
+            if (!match) return undefined;
+            return { type: 'inlineDisplayMath', raw: match[0], text: match[1].trim() };
+          },
+          renderer: (token) => renderMath(token['text'], true),
+        },
         {
           name: 'displayMath',
           level: 'block',
@@ -47,13 +67,28 @@ export class MarkdownService {
           renderer: (token) => renderMath(token['text'], true),
         },
         {
+          name: 'footnote',
+          level: 'inline',
+          start: (src: string) => src.indexOf('\\footnote{'),
+          tokenizer: (src: string) => {
+            const match = readFootnote(src);
+            if (!match) return undefined;
+            return { type: 'footnote', raw: match.raw, text: match.body };
+          },
+          renderer: (token) => {
+            const number = this.footnotes.push(token['text']);
+            const id = `statement-${this.renderId}`;
+            return `<sup id="${id}-ref-${number}"><a href="#${id}-note-${number}" role="doc-noteref" aria-label="Footnote ${number}">${number}</a></sup>`;
+          },
+        },
+        {
           name: 'inlineMath',
           level: 'inline',
           start: (src: string) => src.indexOf('$'),
           tokenizer: (src: string) => {
             const match = INLINE_MATH.exec(src);
-            if (!match) return undefined;
-            return { type: 'inlineMath', raw: match[0], text: match[1] };
+            if (!match || !match[1].trim()) return undefined;
+            return { type: 'inlineMath', raw: match[0], text: match[1].trim() };
           },
           renderer: (token) => renderMath(token['text'], false),
         },
@@ -61,45 +96,63 @@ export class MarkdownService {
     });
   }
 
-  /**
-   * Renders a statement to HTML. Code spans and fenced blocks are lifted out
-   * before parsing so a `$` inside a sample input is never read as math, then
-   * put back verbatim. Raw HTML in the source is escaped: statements come from
-   * the administrator, but there is no reason to trust a package file with
-   * script execution.
-   */
+  /** Render source tokens before escaping HTML, keeping math and code separate. */
   render(markdown: string): string {
-    const snippets: string[] = [];
-    const withoutCode = markdown
-      .replace(/```[\s\S]*?```/g, (block) => stash(snippets, blockHtml(block)))
-      .replace(/`[^`\n]+`/g, (span) => stash(snippets, `<code>${escapeHtml(span.slice(1, -1))}</code>`))
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    this.footnotes = [];
+    this.renderId++;
+    const html = this.marked.parse(markdown, { async: false }) as string;
+    if (!this.footnotes.length) return html;
 
-    const html = this.marked.parse(withoutCode, { async: false }) as string;
-
-    return html.replace(/%%CJCODE(\d+)%%/g, (_match, index: string) => {
-      return snippets[Number(index)] ?? '';
-    });
+    const notes: string[] = [];
+    // A footnote can itself contain Markdown, math, or another footnote.
+    for (let index = 0; index < this.footnotes.length; index++) {
+      const body = this.marked.parse(this.footnotes[index], { async: false }) as string;
+      const id = `statement-${this.renderId}`;
+      notes.push(`<li id="${id}-note-${index + 1}">${body}<a href="#${id}-ref-${index + 1}" role="doc-backlink" aria-label="Back to reference ${index + 1}">↩</a></li>`);
+    }
+    return `${html}<section class="footnotes" role="doc-endnotes" aria-label="Footnotes"><hr><ol>${notes.join('')}</ol></section>`;
   }
 }
 
-function stash(snippets: string[], html: string): string {
-  snippets.push(html);
-  return PLACEHOLDER(snippets.length - 1);
+/** Balanced braces matter: footnotes often contain TeX groups and escaped sets. */
+function readFootnote(source: string): { raw: string; body: string } | undefined {
+  const prefix = '\\footnote{';
+  if (!source.startsWith(prefix)) return undefined;
+  let depth = 1;
+  for (let index = prefix.length; index < source.length; index++) {
+    const character = source[index];
+    if (character === '\\') {
+      index++; // An escaped brace does not open or close a group.
+    } else if (character === '{') {
+      depth++;
+    } else if (character === '}' && --depth === 0) {
+      return { raw: source.slice(0, index + 1), body: source.slice(prefix.length, index) };
+    }
+  }
+  return undefined;
 }
 
-/** ```lang\ncode``` -> the HTML marked would have produced for it. */
-function blockHtml(block: string): string {
-  const body = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
-  const language = /^```([^\n]*)/.exec(block)?.[1]?.trim();
-  const attribute = language ? ` class="language-${escapeHtml(language)}"` : '';
-  return `<pre><code${attribute}>${escapeHtml(body)}</code></pre>`;
+function safeUrl(url: string): boolean {
+  // Relative URLs and common web protocols only; HTML is trusted by Statement.
+  const normalized = url
+    .replace(/&#(x[\da-f]+|\d+);?/gi, (_match, code: string) => {
+      const value = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+      return value <= 0x10ffff ? String.fromCodePoint(value) : '\uFFFD';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&(?:tab|newline);/gi, '')
+    .replace(/[\s\u0000-\u001f\u007f]/g, '');
+  return !normalized.includes(':') || /^(https?:|mailto:)/i.test(normalized);
 }
 
 function renderMath(source: string, displayMode: boolean): string {
   try {
-    return katex.renderToString(source, {
+    // Older Polygon imports converted prose macros even inside math. Keep
+    // those existing packages readable while new imports preserve the TeX.
+    const math = source
+      .replace(/\*\*([^*\n]+)\*\*/g, '\\textbf{$1}')
+      .replace(/`([^`\n]+)`/g, '\\texttt{$1}');
+    return katex.renderToString(math, {
       displayMode,
       throwOnError: false,
       strict: false,

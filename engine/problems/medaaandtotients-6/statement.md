@@ -22,27 +22,9 @@ The first line of each test case contains a single integer $n$ $(1 \leq n \leq 2
 
 The second line contains $n$ integers $a_1, a_2, \ldots, a_n$ $(2 \leq a_i \leq 10^6)$.
 
-
 ## Output
 
 A single integer representing the number of distinct rational numbers among $ f(a_1), f(a_2), \ldots, f(a_n) $.
-
-
-## Note
-
-In the first testcase, Let's compute $f(a)$ for each element.  
-\begin{itemize}
-    \item For $a_1 = 2$: the prime divisors are $\{2\}$, so  
-    $f(2) = 1 - \tfrac{1}{2} = \tfrac{1}{2}.$  
-
-    \item For $a_2 = 3$: the prime divisors are $\{3\}$, so  
-    $f(3) = 1 - \tfrac{1}{3} = \tfrac{2}{3}.$  
-
-    \item For $a_3 = 4$: the prime divisors are $\{2\}$ (since $4 = 2^2$), so  
-    $f(4) = 1 - \tfrac{1}{2} = \tfrac{1}{2}.$  
-\end{itemize}
-It is clear that the number of distinct values is $2$.
-
 
 ## Example 1
 
@@ -73,3 +55,18 @@ It is clear that the number of distinct values is $2$.
 ```
 4
 ```
+
+## Note
+
+In the first testcase, Let's compute $f(a)$ for each element.  
+
+- For $a_1 = 2$: the prime divisors are $\{2\}$, so  
+  $f(2) = 1 - \tfrac{1}{2} = \tfrac{1}{2}.$
+
+- For $a_2 = 3$: the prime divisors are $\{3\}$, so  
+  $f(3) = 1 - \tfrac{1}{3} = \tfrac{2}{3}.$
+
+- For $a_3 = 4$: the prime divisors are $\{2\}$ (since $4 = 2^2$), so  
+  $f(4) = 1 - \tfrac{1}{2} = \tfrac{1}{2}.$
+
+It is clear that the number of distinct values is $2$.
