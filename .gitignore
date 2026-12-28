@@ -1,5 +1,17 @@
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# Local configuration and deployment archives
+.env
+.env.*
+!.env.example
+*.tar.gz
+
+# Custom ignores
 journal.txt
-backend/.venv
-backend/.env
 polygon/
 packages/

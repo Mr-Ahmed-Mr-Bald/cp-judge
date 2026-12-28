@@ -17,16 +17,5 @@ import { Header } from './ui/header';
       </div>
     </footer>
   `,
-  styles: `
-    main {
-      min-height: calc(100vh - 58px - 52px);
-    }
-
-    .foot {
-      border-top: 1px solid var(--border);
-      padding: 1rem 0;
-      font-size: 0.8rem;
-    }
-  `,
 })
 export class App {}

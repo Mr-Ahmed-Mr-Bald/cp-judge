@@ -10,59 +10,6 @@ import { formatMs } from '../../core/time';
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './problem-list.html',
-  styles: `
-    .filters {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      margin-bottom: 1rem;
-    }
-
-    .search {
-      max-width: 20rem;
-    }
-
-    .filter-tag {
-      cursor: pointer;
-      border: 1px solid transparent;
-      font: inherit;
-      font-size: 0.78rem;
-      line-height: 1.4;
-    }
-
-    .filter-tag:hover {
-      border-color: var(--accent);
-    }
-
-    .filter-tag.on {
-      background: var(--accent);
-      color: var(--accent-text);
-    }
-
-    .empty {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 2.5rem 1.25rem;
-      text-align: center;
-    }
-
-    .title {
-      font-weight: 600;
-    }
-
-    .slug {
-      display: block;
-      font-size: 0.75rem;
-    }
-
-    .count {
-      margin: 0.75rem 0 0;
-      font-size: 0.8rem;
-    }
-  `,
 })
 export class ProblemList {
   private readonly api = inject(ApiService);

@@ -10,33 +10,6 @@ import { AuthService } from '../../core/auth.service';
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.html',
-  styles: `
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 1.5rem;
-      align-items: start;
-    }
-
-    .card h2 {
-      font-size: 1.05rem;
-      margin: 0 0 0.25rem;
-    }
-
-    .account {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      padding-bottom: 0.9rem;
-      margin-bottom: 0.35rem;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.88rem;
-    }
-
-    .note {
-      border-left: 3px solid var(--warn);
-    }
-  `,
 })
 export class SettingsPage {
   private readonly api = inject(ApiService);

@@ -591,3 +591,14 @@ table.data tbody tr:hover {
   white-space: nowrap;
   border: 0;
 }
+
+/* Static layout utilities keep templates free of style attributes. */
+.text-center { text-align: center; }
+.justify-center { justify-content: center; }
+.space-below { margin-bottom: 1.5rem; }
+.width-35 { width: 35%; }
+.width-40 { width: 40%; }
+.width-60 { width: 60%; }
+.width-70 { width: 70%; }
+.width-85 { width: 85%; }
+.height-8 { height: 8rem; }

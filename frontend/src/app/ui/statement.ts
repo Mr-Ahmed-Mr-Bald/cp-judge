@@ -1,7 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+} from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { MarkdownService } from '../core/markdown.service';
 import { followStatementAnchor } from './statement-navigation';
+import { applyMathStyles } from './math-styles';
 
 /**
  * Renders a statement: Markdown with $...$ / $$...$$ math through KaTeX.
@@ -17,10 +26,18 @@ export class Statement {
   protected readonly followAnchor = followStatementAnchor;
   private readonly markdown = inject(MarkdownService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly markdownSource = input.required<string>();
 
   protected readonly html = computed<SafeHtml>(() =>
     this.sanitizer.bypassSecurityTrustHtml(this.markdown.render(this.markdownSource())),
   );
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.html(); // Reapply when Angular replaces the statement HTML.
+      applyMathStyles(this.element.nativeElement);
+    });
+  }
 }

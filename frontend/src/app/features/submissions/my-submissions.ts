@@ -15,48 +15,6 @@ const REFRESH_INTERVAL_MS = 2000;
   imports: [RouterLink, VerdictBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './my-submissions.html',
-  styles: `
-    .filters {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      margin-bottom: 1rem;
-    }
-
-    .filters select {
-      max-width: 22rem;
-    }
-
-    .problem-link {
-      font-weight: 600;
-    }
-
-    .id-cell {
-      font-family: var(--font-mono);
-      font-size: 0.85rem;
-      color: var(--text-muted);
-    }
-
-    .pending {
-      color: var(--text-muted);
-      font-size: 0.85rem;
-    }
-
-    .test {
-      margin-left: 0.45rem;
-      font-size: 0.78rem;
-    }
-
-    .empty {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 2.5rem 1.25rem;
-      text-align: center;
-    }
-  `,
 })
 export class MySubmissionsPage {
   private readonly api = inject(ApiService);

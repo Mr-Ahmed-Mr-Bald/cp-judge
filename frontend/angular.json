@@ -30,11 +30,19 @@
             ],
             "styles": [
               "node_modules/katex/dist/katex.min.css",
-              "src/styles.css"
+              "src/styles.css",
+              "src/components.css"
             ]
           },
           "configurations": {
             "production": {
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                }
+              },
               "budgets": [
                 {
                   "type": "initial",
@@ -91,7 +99,8 @@
             ],
             "styles": [
               "node_modules/katex/dist/katex.min.css",
-              "src/styles.css"
+              "src/styles.css",
+              "src/components.css"
             ]
           }
         }

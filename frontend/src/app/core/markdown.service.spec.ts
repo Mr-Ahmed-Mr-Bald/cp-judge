@@ -7,6 +7,14 @@ describe('MarkdownService', () => {
     service = new MarkdownService();
   });
 
+  it('defers only KaTeX styles for CSP-safe property application', () => {
+    const html = service.render(String.raw`$\frac{a}{b}$ <span style="color:red">raw</span>`);
+    expect(html).toContain('data-cj-math-style=');
+    expect(html).not.toMatch(/\sstyle="/);
+    expect(html).toContain('&lt;span');
+    expect(html).not.toContain('katex-error');
+  });
+
   it('renders padded inline math used by the binary operation statement', () => {
     const html = service.render(String.raw`Choose $ \lfloor \log_2 x \rfloor \;\le\; \lfloor \log_2 n \rfloor,$ now.`);
     expect(html).toContain('katex');

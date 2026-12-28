@@ -12,3 +12,5 @@ pydantic[email]
 argon2-cffi
 PyJWT
 psycopg2
+gunicorn
+uvicorn-worker

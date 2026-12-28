@@ -152,12 +152,16 @@ function renderMath(source: string, displayMode: boolean): string {
     const math = source
       .replace(/\*\*([^*\n]+)\*\*/g, '\\textbf{$1}')
       .replace(/`([^`\n]+)`/g, '\\texttt{$1}');
-    return katex.renderToString(math, {
+    const html = katex.renderToString(math, {
       displayMode,
       throwOnError: false,
       strict: false,
+      trust: false,
       output: 'html',
     });
+    // The Statement component applies these trusted layout declarations through
+    // CSSOM after rendering, without inserting CSP-blocked style attributes.
+    return html.replace(/\sstyle="([^"]*)"/g, ' data-cj-math-style="$1"');
   } catch {
     // Never let a malformed formula blank out the whole statement.
     return `<code>${escapeHtml(source)}</code>`;
