@@ -137,10 +137,27 @@ deployments; deliberate database recovery uses the retained backup. A new
 database or a destructive schema transition needs its own reviewed procedure.
 
 Problem packages in Git are transferred, but deployment does not automatically
-publish new problem rows or rewrite existing problem metadata. For an intended
-catalogue import, run `backend/venv/bin/python init_db.py` from
-`/my_app/backend` after reviewing the packages. Existing statement files are
-read from the active release, so their changes deploy normally.
+publish new problem rows or rewrite existing problem metadata. After validating
+a new package locally, commit its full `engine/problems/SLUG` directory,
+including generated `.ans` files. Wait for successful deployment, then run on
+the Droplet:
+
+```bash
+cd /my_app/backend
+venv/bin/python init_db.py --slug SLUG
+```
+
+This registers only that package and reports the number of new rows. Repeating
+the command does not overwrite existing problem metadata. It uses the existing
+database schema; Alembic manages schema updates. The older command without
+`--slug` creates missing tables and registers every unpublished folder, so
+reserve it for an intended full bootstrap/import.
+
+Keep problem files in Git so subsequent releases retain them. Existing
+statement files are read from the active release, so their changes deploy
+normally. The catalogue command does not rerun compiler/checker validation;
+use `engine/add_problem.py` on a draft outside `engine/problems`, and test the
+reference solution with `engine/judge.py` before committing its output package.
 
 Hashed frontend files from earlier versions are intentionally retained for old
 tabs. They share one web directory; periodically review their disk usage.

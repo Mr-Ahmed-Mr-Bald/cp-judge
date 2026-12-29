@@ -132,9 +132,10 @@ cp .env.example .env      # then edit it, see Configuration
 .venv/bin/python -m uvicorn main:app --reload --port 8000
 ```
 
-`init_db.py` creates the tables, seeds the administrator from the environment,
-and adds every problem it finds under `engine/problems`. Re-run it after adding
-a problem.
+`init_db.py` creates the tables and adds every problem it finds under
+`engine/problems`; the application seeds the administrator from the environment.
+For an existing database, publish one new package with
+`python init_db.py --slug <slug>` instead of importing every unpublished folder.
 
 Interactive API docs: <http://localhost:8000/docs>
 
@@ -345,7 +346,7 @@ the checker accepts those answers. Then `init_db.py` publishes it to the API.
 ```bash
 cd <repo root>                       # it writes to engine/problems relative to cwd
 backend/.venv/bin/python engine/add_problem.py --package_folder <slug>/
-cd backend && .venv/bin/python init_db.py
+cd backend && .venv/bin/python init_db.py --slug <slug>
 ```
 
 ### From Codeforces Polygon

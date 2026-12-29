@@ -1,6 +1,6 @@
-import os
+import argparse
 import json
-from pathlib import Path
+import re
 
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
@@ -26,15 +26,26 @@ def get_or_create_tag(db: Session, name: str) -> Tag:
     db.flush()
   return tag
 
-def seed_problems(db: Session):
+def seed_problems(db: Session, slug: str | None = None) -> int:
   if not PROBLEMS_DIR.exists():
     raise RuntimeError(f"Problems directory does not exist: {PROBLEMS_DIR}")
-  
-  for problem_folder in sorted(PROBLEMS_DIR.iterdir()):
+
+  if slug is None:
+    problem_folders = sorted(PROBLEMS_DIR.iterdir())
+  else:
+    if re.fullmatch(r"[A-Za-z0-9_-]+", slug) is None:
+      raise RuntimeError("Invalid problem slug: use letters, digits, hyphens, and underscores")
+    problem_folder = PROBLEMS_DIR / slug
+    if not problem_folder.is_dir():
+      raise RuntimeError(f"Problem directory does not exist: {problem_folder}")
+    problem_folders = [problem_folder]
+
+  added = 0
+  for problem_folder in problem_folders:
     if not problem_folder.is_dir():
       continue
     
-    slug = problem_folder.name
+    problem_slug = problem_folder.name
     config_file = problem_folder / "config.json"
 
     if not config_file.exists():
@@ -47,30 +58,42 @@ def seed_problems(db: Session):
     test_count = sum(
       1 for p in tests_dir.glob(r"*.in")
     )
+    if slug is not None and test_count == 0:
+      raise RuntimeError(f"Problem '{problem_slug}' must contain at least one input test")
+
+    # Publication is idempotent and does not overwrite existing metadata.
+    if db.query(Problem).filter(Problem.slug == problem_slug).first() is not None:
+      continue
 
     tag_names = config.get("tags", [])
     tags = [get_or_create_tag(db, name) for name in tag_names]
+    db.add(Problem(
+      slug=problem_slug,
+      title=config["title"],
+      time_limit_ms=config["time_limit"],
+      memory_limit_mb=config["memory_limit"],
+      test_count=test_count,
+      tags=tags
+    ))
+    added += 1
 
-    if db.query(Problem).filter(Problem.slug == slug).first() is None:
-      db.add(Problem(
-        slug=slug,
-        title=config["title"],
-        time_limit_ms=config["time_limit"],
-        memory_limit_mb=config["memory_limit"],
-        test_count=test_count,
-        tags=tags
-      ))
+  return added
 
 
-def init_db():
-  print("Creating database tables...")
+def init_db(slug: str | None = None):
+  if slug is None:
+    # Preserve the original bootstrap command. Selected publication uses the
+    # existing database schema, which is managed through Alembic.
+    print("Creating database tables...")
+    Base.metadata.create_all(bind=engine)
+  else:
+    print(f"Publishing problem '{slug}'...")
+
   db = SessionLocal()
-  Base.metadata.create_all(bind=engine)
-
   try:
-    seed_problems(db)
+    added = seed_problems(db, slug=slug)
     db.commit()
-    print("Database initialization complete.")
+    print(f"Registered {added} new problem(s). Existing problem metadata is unchanged.")
   except Exception:
     db.rollback()
     raise
@@ -78,4 +101,12 @@ def init_db():
     db.close()
 
 if __name__ == "__main__":
-  init_db()
+  parser = argparse.ArgumentParser(
+    description="Bootstrap the database, or publish one validated problem package."
+  )
+  parser.add_argument(
+    "--slug",
+    help="Register only this problem folder, using the existing database schema",
+  )
+  arguments = parser.parse_args()
+  init_db(slug=arguments.slug)
