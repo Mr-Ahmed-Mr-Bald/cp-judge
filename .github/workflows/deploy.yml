@@ -1,8 +1,9 @@
 name: Deploy production
 
-# Start with an operator-triggered trial. Add push: branches: [main] after the
-# first successful deployment, as described in deploy/README.md.
+# Deploy main automatically and retain a manual retry option.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

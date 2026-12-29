@@ -66,15 +66,16 @@ Repository Actions secrets:
 - `DEPLOY_KNOWN_HOSTS`: the trusted `IP ssh-ed25519 PUBLIC_KEY` line obtained
   through an authenticated connection to the Droplet.
 
-The workflow initially runs only through `workflow_dispatch`, on `main`.
-In GitHub, open **Actions > Deploy production > Run workflow**, choosing `main`.
+The workflow runs automatically on pushes to `main`. It also supports a manual
+run: in GitHub, open **Actions > Deploy production > Run workflow**, choosing
+`main`.
 The job validates its SSH host identity and never uploads the production `.env`.
 
 GitHub uses Ubuntu 24.04, Python 3.12, Node 22 and the runner's Google Chrome.
 Backend tests use the project's SQLite fixtures, not the production database.
 The existing browser test builds Angular and exercises its strict CSP.
 
-## Operator validation before the first trial
+## Operator validation
 
 Run locally; these commands do not connect to production:
 
@@ -86,9 +87,8 @@ python3 -m py_compile deploy/package_release.py deploy/backup_database.py
 git diff --check
 ```
 
-These check syntax and formatting, not deployment behavior. Review the files,
-commit the startup script, `deploy/`, and workflow, then push to `main`. A push
-does not deploy until the push trigger is added.
+These check syntax and formatting, not deployment behavior. Review changes
+before committing them. A push to `main` starts the deployment workflow.
 
 ## Deployment stages
 
@@ -149,7 +149,7 @@ assets retain their configured one-hour browser lifetime; use a new name or
 wait for expiration when changing one. Purging Cloudflare does not purge browser
 caches. The HTML uses `no-cache` and API responses use `no-store`.
 
-## Verify the trial yourself
+## Verify a deployment yourself
 
 Read the workflow's step logs in GitHub. On the Droplet:
 
@@ -167,9 +167,9 @@ known accepted solution. If deployment fails, collect its GitHub step output;
 for application startup errors inspect Supervisor's logs through your normal
 administrator account.
 
-## Enable deployment on pushes after the trial
+## Workflow triggers
 
-Change the workflow trigger to:
+The workflow uses:
 
 ```yaml
 on:
@@ -178,6 +178,7 @@ on:
   workflow_dispatch:
 ```
 
-Commit and push that change. Subsequent pushes to `main` run the workflow
-automatically. `workflow_dispatch` retains the manual retry button. Concurrency
-and the server lock prevent overlapping activation attempts.
+Pushes to `main` run the workflow automatically. `workflow_dispatch` retains
+the manual retry button. Concurrency and the server lock prevent overlapping
+activation attempts. Local edits become deployment inputs after they are
+committed and pushed.
