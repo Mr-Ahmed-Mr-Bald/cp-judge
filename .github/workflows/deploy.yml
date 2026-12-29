@@ -1,0 +1,86 @@
+name: Deploy production
+
+# Start with an operator-triggered trial. Add push: branches: [main] after the
+# first successful deployment, as described in deploy/README.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cp-judge-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints-production.txt
+
+      - name: Install Python build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev
+
+      - name: Install and check backend dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt -c backend/constraints-production.txt
+          python -m pip check
+
+      - name: Check deployment script syntax
+        run: |
+          bash -n backend/start-api.sh
+          bash -n deploy/apply-release.sh
+          bash -n deploy/ci-deploy.sh
+          python -m py_compile deploy/package_release.py deploy/backup_database.py
+
+      - name: Run backend tests against their SQLite fixtures
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite://
+          JUDGE_PATH: engine/judge.py
+          PROBLEMS_DIR: engine/problems
+        run: python -m pytest -q
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend and run strict CSP browser tests
+        working-directory: frontend
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm run test:csp
+
+      - name: Package the release
+        run: python deploy/package_release.py "$GITHUB_SHA" "$RUNNER_TEMP/$GITHUB_SHA.tar.gz"
+
+      - name: Upload and activate the release
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash deploy/ci-deploy.sh "$RUNNER_TEMP/$GITHUB_SHA.tar.gz" "$GITHUB_SHA"
