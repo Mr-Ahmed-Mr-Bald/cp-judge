@@ -1,39 +1,44 @@
 # Production deployment
 
-This targets the existing Ubuntu 24.04 Droplet, with user `bald`, Supervisor
-programs `cp-judge` and `cp-judge-worker`, PostgreSQL 16, and Nginx serving
-`/var/www/cp-judge`. GitHub builds the frontend; the Droplet does not run Node.
+This deploys to the existing Ubuntu 24.04 Droplet as `bald`. Supervisor runs
+`cp-judge` and `cp-judge-worker`, PostgreSQL holds the database, and Nginx serves
+`/var/www/cp-judge`. The frontend is built on GitHub, so the Droplet needs no Node.js.
 
-## Files and responsibilities
+## Follow the files in this order
 
 | File | Runs on | Purpose |
 | --- | --- | --- |
-| `.github/workflows/deploy.yml` | GitHub | Installs dependencies, runs tests, builds and deploys |
-| `deploy/package_release.py` | GitHub | Packages committed source and built frontend |
-| `deploy/ci-deploy.sh` | GitHub | Configures SSH from secrets, uploads and invokes deployment |
-| `deploy/apply-release.sh` | Droplet | Prepares, activates and recovers a release |
-| `deploy/backup_database.py` | Droplet | Uses server-local credentials to make a database archive |
-| `backend/start-api.sh` | Droplet | Starts Gunicorn using the release's Python environment |
+| `.github/workflows/deploy.yml` | GitHub | Checks out the code, tests, builds, packages and deploys |
+| `deploy/package_release.py` | GitHub | Writes source and the built frontend directly to one archive |
+| `deploy/ci-deploy.sh` | GitHub | Sets up SSH, uploads the files and starts the remote script |
+| `deploy/apply-release.sh` | Droplet | Installs dependencies, backs up the database and activates the release |
+| `deploy/backup_database.py` | Droplet | Reads local configuration and runs `pg_dump` |
+| `backend/start-api.sh` | Droplet | Starts Gunicorn with the release's Python environment |
 
-## Server prerequisites
+An unsuccessful command stops the script. Recovery is manual, using the
+commands below.
 
-The release layout and shared files must already be in place:
+## Existing server setup
 
 ```text
-/my_app/current -> /my_app/releases/initial  (later, a commit ID)
+/my_app/current -> /my_app/releases/<active-commit>
 /my_app/backend -> /my_app/current/backend
 /my_app/engine  -> /my_app/current/engine
 /my_app/shared/backend.env
 /my_app/shared/run/                         (bald:www-data, mode 0710)
+/var/www/cp-judge/
 ```
 
-Every release's backend receives absolute `.env` and `run` links to shared.
-The parent directories must permit Nginx to traverse to its socket.
+The original active directory may still be named `initial`. Every new release
+gets its own backend `.env` and `run` links to the shared files. Nginx keeps
+using `/my_app/backend/run/gunicorn.sock`.
 
-The existing Supervisor configuration continues to use
-`/my_app/backend/start-api.sh` and `/my_app/backend/venv/bin/python worker.py`.
-User `bald` needs Docker access, write access to the app and frontend directories,
-and these exact password-free sudo commands:
+The server needs Python 3.12 with venv support, Python package build tools,
+libpq development files, Docker, curl, rsync, and PostgreSQL client tools.
+These were installed during the server setup. User `bald` has Docker access
+and write access to the app and frontend directories.
+
+The existing Supervisor commands must work without a password:
 
 ```text
 /usr/bin/supervisorctl stop cp-judge cp-judge-worker
@@ -41,43 +46,73 @@ and these exact password-free sudo commands:
 /usr/bin/supervisorctl status cp-judge cp-judge-worker
 ```
 
-Install `rsync` interactively on the Droplet if it is not installed:
-
-```bash
-sudo apt install rsync
-```
-
-Python venv support, the compiler/build tools and libpq development files were
-installed during the original setup. PostgreSQL supplies `pg_dump` and
-`pg_restore`. The deployment script checks its command prerequisites.
-
-The existing database was created with `init_db.py`, compared against the
-models, backed up and stamped at `1e14fe41ae59`. A fresh database needs explicit
-bootstrap; the migration history begins with an empty baseline and cannot
-create the original tables by itself.
+The database must already exist and have its Alembic revision recorded. Its
+original migration is an empty baseline, so a fresh database needs explicit
+bootstrap rather than just `alembic upgrade head`.
 
 ## GitHub configuration
 
-Repository Actions secrets:
+Keep these repository Actions secrets:
 
-- `DEPLOY_HOST`: the Droplet's IP, not the Cloudflare-proxied domain.
+- `DEPLOY_HOST`: the Droplet IP, rather than the Cloudflare-proxied domain.
 - `DEPLOY_USER`: `bald`.
-- `DEPLOY_SSH_KEY`: complete dedicated private key, including BEGIN/END lines.
-- `DEPLOY_KNOWN_HOSTS`: the trusted `IP ssh-ed25519 PUBLIC_KEY` line obtained
-  through an authenticated connection to the Droplet.
+- `DEPLOY_SSH_KEY`: the complete dedicated private key.
+- `DEPLOY_KNOWN_HOSTS`: the trusted `IP ssh-ed25519 PUBLIC_KEY` line.
 
-The workflow runs automatically on pushes to `main`. It also supports a manual
-run: in GitHub, open **Actions > Deploy production > Run workflow**, choosing
-`main`.
-The job validates its SSH host identity and never uploads the production `.env`.
+A push to `main` starts deployment. **Actions > Deploy production > Run workflow**
+can start it manually with `main` selected. GitHub's concurrency setting prevents
+two copies of this workflow from deploying together. Do not run a manual server
+deployment at the same time; the server script has no separate lock.
 
-GitHub uses Ubuntu 24.04, Python 3.12, Node 22 and the runner's Google Chrome.
-Backend tests use the project's SQLite fixtures, not the production database.
-The existing browser test builds Angular and exercises its strict CSP.
+The workflow runs backend tests using SQLite fixtures, builds the frontend,
+and runs the browser checks with `default-src 'self';`. It uses Python 3.12,
+Node 22, and the runner's Chrome installation.
 
-## Operator validation
+SSH credentials are written to the temporary runner's usual `~/.ssh` files.
+SSH verifies the server against the supplied known-host key. The runner is
+discarded after the job; these files are not created on your personal computer.
 
-Run locally; these commands do not connect to production:
+## What happens during deployment
+
+1. The runner installs dependencies, runs the backend tests, and builds/tests
+   the frontend.
+2. From the repository root, `package_release.py OUTPUT.tar.gz` adds `backend`,
+   `engine`, `deploy`, and the built frontend directly to the archive. It excludes
+   local environment files, virtual environments, runtime sockets, logs and
+   Python caches. It packages the checked-out working files.
+3. SSH uploads the archive and `apply-release.sh` to `/my_app/incoming`.
+4. The server creates `/my_app/releases/COMMIT` and unpacks the archive there.
+   It links the shared configuration and socket directory, creates a venv at
+   that permanent path, installs dependencies, and builds the sandbox image.
+5. `backup_database.py` reads `/my_app/shared/backend.env` and creates a custom
+   PostgreSQL backup. Its password goes through the child process's environment.
+   The output has a `.partial` extension until `pg_dump` succeeds, then it is
+   renamed to `.dump`. No full restore test or archive listing is run automatically.
+6. `/my_app/previous` is pointed at the active release, and the current sandbox
+   image is tagged `cp-judge-sandbox:previous` for manual recovery.
+7. Supervisor stops both programs. Alembic applies migrations and checks the
+   schema. The script selects the new sandbox and changes `current` to the new
+   release, then starts both programs.
+8. Curl checks `/api/problems` through the Unix socket. Rsync copies assets,
+   retaining older hashed files. The new `index.html` is copied to a temporary
+   filename and renamed into place after the assets are available.
+9. On success, the script removes releases older than the current and previous
+   releases and removes their versioned sandbox tags. It retains two completed
+   automatic database backups and deletes the incoming archive and script.
+
+`/my_app/releases` is reserved for deployment releases; the cleanup loop removes
+other entries in that directory. Keep unrelated files elsewhere. Backups named
+`deploy-*.dump` belong to automatic backup rotation; manually named backups
+are retained. Failed backup `.partial` files are left for inspection.
+
+There is no free-space calculation. You can inspect available space yourself
+with `df -h /my_app`. On the small Droplet, inspect leftover failed releases,
+incoming archives and `.partial` backups if storage becomes tight. Older hashed
+frontend assets also remain in the web directory for already-open browser tabs.
+
+## Checks to run yourself before pushing
+
+From the repository root:
 
 ```bash
 bash -n backend/start-api.sh
@@ -87,115 +122,99 @@ python3 -m py_compile deploy/package_release.py deploy/backup_database.py
 git diff --check
 ```
 
-These check syntax and formatting, not deployment behavior. Review changes
-before committing them. A push to `main` starts the deployment workflow.
+These check syntax and formatting; they do not deploy or prove that deployment
+will succeed. The workflow also runs its existing tests. Review your changes
+before pushing, because pushing to `main` starts deployment.
 
-## Deployment stages
+To inspect the package locally, first build the frontend with `npm run build`
+from `frontend`, then run from the repository root:
 
-1. The runner checks out the selected commit, installs the recorded dependency
-   versions, runs backend tests, and builds/tests the frontend.
-2. Packaging exports committed `backend`, `engine`, and `deploy` files. It
-   excludes environments, runtime files, logs and bytecode, including generated
-   files that were historically tracked. The built frontend is added alongside
-   a `REVISION` marker.
-3. SSH uploads the package and activation script to `/my_app/incoming`.
-4. The Droplet takes a deployment lock, checks available space and unpacks into
-   `/my_app/releases/COMMIT`. It creates a new venv at that permanent path,
-   installs/checks dependencies, and builds a sandbox tagged with the commit ID.
-   The active programs continue running during preparation.
-5. The server makes a PostgreSQL custom-format backup using credentials read
-   from `/my_app/shared/backend.env`. Credentials are not passed on a command
-   line or copied to GitHub. The archive's table of contents is checked with
-   `pg_restore --list`; this is not a full restore test.
-6. Supervisor stops both programs. Alembic applies pending migrations and checks
-   for unrecorded model/schema differences. The script selects the new sandbox,
-   atomically replaces `current`, and starts both programs.
-7. A request to `/api/problems` through the Unix socket checks API/database
-   readiness. Assets are copied to the frontend directory, retaining older
-   hashed files. The new `index.html` is published last using an atomic rename.
-8. Successful deployment retains the active release and its predecessor.
-   Older managed releases and their versioned image tags are removed. Incoming
-   archives are removed, and after success only the two latest automatic DB
-   backups are kept. Failed attempts retain their backups for operator recovery.
-   The manually created pre-deployment backup is retained.
+```bash
+python3 deploy/package_release.py /tmp/cp-judge-release.tar.gz
+tar -tzf /tmp/cp-judge-release.tar.gz | less
+```
 
-Preparation requires the uncompressed package size plus a 768 MiB allowance for
-the venv, image build and free space. If staging runs out of space, the active
-release remains selected; inspect usage rather than issuing a global prune.
+The archive should contain `backend`, `engine`, `deploy`, and `frontend`, including
+`frontend/index.html` and the problem statements and test data. It should exclude
+`.env` files (apart from `.env.example`), virtual environments, `backend/run`,
+Python caches and logs. This is an inspection step, not a deployment.
 
-## Recovery and limitations
+After deployment, run on the Droplet:
 
-If preparation fails, the running code is not selected away from its release.
-If activation fails, the script attempts to restore the preceding code,
-sandbox image and frontend and restart the programs. It retains candidate
-files if that recovery also fails.
+```bash
+readlink -f /my_app/current
+sudo -n /usr/bin/supervisorctl status cp-judge cp-judge-worker
+curl --fail --unix-socket /my_app/backend/run/gunicorn.sock http://localhost/api/problems
+```
 
-Database migrations are **not automatically reversed**. A migration may have
-committed before a later step fails, and blindly restoring a database could
-discard newer user data. Use backward-compatible schema changes for ordinary
-deployments; deliberate database recovery uses the retained backup. A new
-database or a destructive schema transition needs its own reviewed procedure.
+The link should identify the deployed commit, both programs should be RUNNING,
+and the API should return the problem list. Open the website, log in, and submit
+a known accepted solution to check the complete judging path.
 
-Problem packages in Git are transferred, but deployment does not automatically
-publish new problem rows or rewrite existing problem metadata. After validating
-a new package locally, commit its full `engine/problems/SLUG` directory,
-including generated `.ans` files. Wait for successful deployment, then run on
-the Droplet:
+## If a deployment fails
+
+Read the failed step's GitHub log. Failure during unpacking, dependency
+installation, sandbox building or database backup happens before stopping the
+running programs. Failure after the stop command may require the following
+manual recovery. The scripts do not restart the old version automatically.
+
+The new release directory is created with `mkdir`, so an existing release is
+not overwritten. This also means rerunning an already-deployed commit fails
+with "File exists". A successful deployment does not need rerunning.
+
+For a failed activation, inspect the saved previous release first:
+
+```bash
+readlink -f /my_app/current
+readlink -f /my_app/previous
+sudo -n /usr/bin/supervisorctl status cp-judge cp-judge-worker
+```
+
+To restore the saved code, sandbox image and frontend, run on the Droplet:
+
+```bash
+sudo -n /usr/bin/supervisorctl stop cp-judge cp-judge-worker
+ln -sfn "$(readlink -f /my_app/previous)" /my_app/current
+docker tag cp-judge-sandbox:previous cp-judge-sandbox:latest
+sudo -n /usr/bin/supervisorctl start cp-judge cp-judge-worker
+rsync -a /my_app/previous/frontend/ /var/www/cp-judge/
+```
+
+Supervisor may report "not running" for an already-stopped program. Inspect
+startup errors through the Supervisor logs if starting fails. Repeat the API
+and real-submission checks after recovery.
+
+Database migrations are not reversed by these commands. Keep ordinary migrations
+backward-compatible with the previous application version. Restoring a database
+backup is a separate operation because it can discard newer user data.
+
+Before retrying the same failed commit, restore the working release if needed,
+then remove only that failed commit's directory. Replace `FAILED_COMMIT` below
+with the actual commit, and compare it with `readlink -f /my_app/current` first:
+
+```bash
+rm -rf /my_app/releases/FAILED_COMMIT
+rm -f /my_app/incoming/FAILED_COMMIT.tar.gz /my_app/incoming/apply-FAILED_COMMIT.sh
+```
+
+Do not remove the active release or `/my_app/previous`'s target. Once the failed
+candidate has been removed and its cause fixed, retry through GitHub Actions.
+
+## Publishing a problem
+
+Commit the complete `engine/problems/SLUG` directory, including generated `.ans`
+files, after validating it locally with `engine/add_problem.py` and
+`engine/judge.py`. Wait for successful deployment, then register it on the Droplet:
 
 ```bash
 cd /my_app/backend
 venv/bin/python init_db.py --slug SLUG
 ```
 
-This registers only that package and reports the number of new rows. Repeating
-the command does not overwrite existing problem metadata. It uses the existing
-database schema; Alembic manages schema updates. The older command without
-`--slug` creates missing tables and registers every unpublished folder, so
-reserve it for an intended full bootstrap/import.
+Deployment transfers the files; this command creates the catalogue row. Repeating
+it preserves existing metadata. The older command without `--slug` bootstraps
+and imports all unpublished folders, so use it only when that is intended.
 
-Keep problem files in Git so subsequent releases retain them. Existing
-statement files are read from the active release, so their changes deploy
-normally. The catalogue command does not rerun compiler/checker validation;
-use `engine/add_problem.py` on a draft outside `engine/problems`, and test the
-reference solution with `engine/judge.py` before committing its output package.
-
-Hashed frontend files from earlier versions are intentionally retained for old
-tabs. They share one web directory; periodically review their disk usage.
-Changing a file's content should produce a new hashed filename. Unversioned
-assets retain their configured one-hour browser lifetime; use a new name or
-wait for expiration when changing one. Purging Cloudflare does not purge browser
-caches. The HTML uses `no-cache` and API responses use `no-store`.
-
-## Verify a deployment yourself
-
-Read the workflow's step logs in GitHub. On the Droplet:
-
-```bash
-readlink -f /my_app/current
-sudo -n /usr/bin/supervisorctl status cp-judge cp-judge-worker
-curl --fail --silent --show-error \
-  --unix-socket /my_app/backend/run/gunicorn.sock \
-  http://localhost/api/problems
-```
-
-The link should end in the deployed commit ID, both programs should be RUNNING,
-and the API should return the problem list. Open the site, log in and submit a
-known accepted solution. If deployment fails, collect its GitHub step output;
-for application startup errors inspect Supervisor's logs through your normal
-administrator account.
-
-## Workflow triggers
-
-The workflow uses:
-
-```yaml
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-```
-
-Pushes to `main` run the workflow automatically. `workflow_dispatch` retains
-the manual retry button. Concurrency and the server lock prevent overlapping
-activation attempts. Local edits become deployment inputs after they are
-committed and pushed.
+Keep problem files in Git so later releases retain them. Statement edits deploy
+normally; existing catalogue metadata is not rewritten by the publication command.
+The HTML cache policy remains `no-cache`, and API responses remain `no-store`.

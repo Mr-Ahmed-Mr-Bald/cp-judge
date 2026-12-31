@@ -1,0 +1,9 @@
+*.md
+*.txt
+regression_suite-1
+regression_suite-2
+.pytest_cache
+.git
+__pycache__
+.venv
+node_modules
